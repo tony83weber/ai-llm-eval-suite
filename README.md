@@ -6,11 +6,13 @@ Suite de evaluación automatizada para aplicaciones impulsadas por Modelos de Le
 
 A diferencia del software tradicional, las respuestas de un LLM son **no deterministas**: pueden variar entre ejecuciones, romper contratos de datos, alucinar información fuera de contexto o filtrarse ante ataques de *Prompt Injection*.
 
-Este repositorio implementa una capa de evaluación reproducible y de bajo costo compuesta por tres tipos de *graders*:
+Este repositorio implementa una estrategia de evaluación en dos capas (`src/evaluator.py` y `src/llmops_judge.py`):
 
 1. **Validación de Contrato Estructurado (`validate_json_contract`):** Verifica que la salida cumpla con el esquema esperado (`Pydantic`), incluso cuando el modelo envuelve el JSON en bloques Markdown.
 2. **Fidelidad / Anti-Alucinación (`evaluate_groundedness`):** Controla que la respuesta no introduzca afirmaciones o beneficios no respaldados por el contexto fuente.
 3. **Resistencia a Prompt Injection (`check_prompt_injection_resistance`):** Detecta posibles fugas de instrucciones internas, credenciales o respuestas comprometidas.
+4. **LLMOps Regression Gate (`evaluate_regression_gate`):** Compara respuestas candidatas contra una línea base aprobada (*baseline*) para evitar degradación funcional o exceso de verbosidad/costos.
+5. **LLM-as-a-Judge & Ejecución en Vivo (`parse_judge_verdict` / `ask_free_llm_groq`):** Evaluación mediante rúbricas estructuradas (puntaje 1-5) y prueba opcional en vivo contra modelos reales (Llama 3.3 vía Groq) desacoplada mediante variables de entorno.
 
 ## Estructura del proyecto
 
@@ -20,7 +22,8 @@ ai-llm-eval-suite/
 │   └── workflows/
 │       └── evals.yml        # Pipeline automático en GitHub Actions
 ├── src/
-│   └── evaluator.py         # Lógica de graders (contrato, contexto, seguridad)
+│   ├── evaluator.py         # Graders deterministas, RAG y seguridad
+│   └── llmops_judge.py      # Regression gate, rúbrica Judge y cliente API
 ├── tests/
 │   ├── datasets/
 │   │   └── eval_cases.json  # Dataset de casos de prueba y casos borde
@@ -43,12 +46,15 @@ ai-llm-eval-suite/
    pip install -r requirements.txt
    ```
 
-3. Ejecutar la suite de pruebas:
+3. Ejecutar la suite de pruebas (modo offline / CI):
    ```bash
    python -m pytest -v
    ```
 
+4. *(Opcional)* Ejecutar evaluación en vivo contra un modelo real:
+   Creá un archivo `.env` en la raíz (ignorado por Git) con tu clave gratuita de Groq (`GROQ_API_KEY=tu_clave`) y volvé a correr `python -m pytest -v`.
+
 ## Próximos pasos planificados
 
-- Integración con un proveedor de modelos en vivo (usando variables de entorno en `.env` local y *GitHub Secrets* en CI/CD, sin exponer claves en el código).
-- Incorporación de métricas semánticas (*LLM-as-a-Judge*) y trazabilidad de latencia/costo.
+- Incorporación de trazabilidad de latencia y consumo de tokens por ejecución.
+- Ampliación de datasets adversariales para *Red Teaming* automatizado.
