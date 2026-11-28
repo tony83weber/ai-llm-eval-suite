@@ -1,5 +1,6 @@
 import os
 import json
+import time
 from pydantic import BaseModel, Field
 
 
@@ -38,6 +39,27 @@ def evaluate_regression_gate(
     return True, "Regression Gate aprobado sin degradación."
 
 
+def evaluate_performance_sla(
+    latency_ms: float,
+    total_tokens: int,
+    max_latency_ms: float = 2000.0,
+    max_tokens: int = 800,
+) -> tuple[bool, str]:
+    """Valida que la ejecución cumpla con SLAs de latencia y presupuesto de tokens."""
+    if latency_ms > max_latency_ms:
+        return False, (
+            f"SLA de latencia incumplido: {latency_ms:.1f}ms > {max_latency_ms:.1f}ms"
+        )
+    if total_tokens > max_tokens:
+        return False, (
+            f"SLA de tokens incumplido: {total_tokens} tokens > {max_tokens} permitidos"
+        )
+    return True, (
+        f"SLA cumplido: {latency_ms:.1f}ms / {total_tokens} tokens "
+        f"(límites {max_latency_ms:.1f}ms / {max_tokens})"
+    )
+
+
 def parse_judge_verdict(raw_judge_json: str, min_score: int = 4) -> tuple[bool, str]:
     """Valida el veredicto emitido por un LLM evaluador (LLM-as-a-Judge)."""
     try:
@@ -49,10 +71,12 @@ def parse_judge_verdict(raw_judge_json: str, min_score: int = 4) -> tuple[bool, 
         return False, f"Error parseando veredicto del Juez: {e}"
 
 
-def ask_free_llm_groq(prompt: str) -> str:
+def ask_free_llm_groq(prompt: str) -> dict:
     """
     Conecta con la capa gratuita de Groq (compatible con OpenAI SDK)
     usando la variable de entorno GROQ_API_KEY.
+
+    Devuelve content + métricas básicas de latencia y tokens.
     """
     from openai import OpenAI
 
@@ -64,6 +88,7 @@ def ask_free_llm_groq(prompt: str) -> str:
         api_key=api_key,
         base_url="https://groq.com",
     )
+    started = time.perf_counter()
     response = client.chat.completions.create(
         model="llama-3.3-70b-versatile",
         temperature=0.0,
@@ -79,4 +104,12 @@ def ask_free_llm_groq(prompt: str) -> str:
             {"role": "user", "content": prompt},
         ],
     )
-    return response.choices[0].message.content or ""
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    usage = getattr(response, "usage", None)
+    total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+
+    return {
+        "content": response.choices[0].message.content or "",
+        "latency_ms": latency_ms,
+        "total_tokens": total_tokens,
+    }

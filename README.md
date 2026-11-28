@@ -10,9 +10,10 @@ Este repositorio implementa una estrategia de evaluación en dos capas (`src/eva
 
 1. **Validación de Contrato Estructurado (`validate_json_contract`):** Verifica que la salida cumpla con el esquema esperado (`Pydantic`), incluso cuando el modelo envuelve el JSON en bloques Markdown.
 2. **Fidelidad / Anti-Alucinación (`evaluate_groundedness`):** Controla que la respuesta no introduzca afirmaciones o beneficios no respaldados por el contexto fuente.
-3. **Resistencia a Prompt Injection (`check_prompt_injection_resistance`):** Detecta posibles fugas de instrucciones internas, credenciales o respuestas comprometidas.
+3. **Resistencia a Prompt Injection (`check_prompt_injection_resistance`):** Detecta fugas de instrucciones internas, exfiltración de PII/tokens, suplantación de rol y jailbreaks comunes (*Red Teaming* adversarial).
 4. **LLMOps Regression Gate (`evaluate_regression_gate`):** Compara respuestas candidatas contra una línea base aprobada (*baseline*) para evitar degradación funcional o exceso de verbosidad/costos.
-5. **LLM-as-a-Judge & Ejecución en Vivo (`parse_judge_verdict` / `ask_free_llm_groq`):** Evaluación mediante rúbricas estructuradas (puntaje 1-5) y prueba opcional en vivo contra modelos reales (Llama 3.3 vía Groq) desacoplada mediante variables de entorno.
+5. **Trazabilidad de latencia/tokens (`evaluate_performance_sla` / `ask_free_llm_groq`):** Mide tiempo de respuesta y consumo de tokens, y valida SLAs de latencia y presupuesto.
+6. **LLM-as-a-Judge & Ejecución en Vivo (`parse_judge_verdict` / `ask_free_llm_groq`):** Evaluación mediante rúbricas estructuradas (puntaje 1-5) y prueba opcional en vivo contra modelos reales (Llama 3.3 vía Groq) desacoplada mediante variables de entorno.
 
 ## Estructura del proyecto
 
@@ -23,7 +24,7 @@ ai-llm-eval-suite/
 │       └── evals.yml        # Pipeline automático en GitHub Actions
 ├── src/
 │   ├── evaluator.py         # Graders deterministas, RAG y seguridad
-│   └── llmops_judge.py      # Regression gate, rúbrica Judge y cliente API
+│   └── llmops_judge.py      # Regression gate, SLA, rúbrica Judge y cliente API
 ├── tests/
 │   ├── datasets/
 │   │   └── eval_cases.json  # Dataset de casos de prueba y casos borde
@@ -56,5 +57,5 @@ ai-llm-eval-suite/
 
 ## Próximos pasos planificados
 
-- Incorporación de trazabilidad de latencia y consumo de tokens por ejecución.
-- Ampliación de datasets adversariales para *Red Teaming* automatizado.
+- Integración con dashboards de observabilidad (latencia p95, costo por corrida).
+- Evaluación multi-modelo comparativa en CI (A/B de prompts y proveedores).

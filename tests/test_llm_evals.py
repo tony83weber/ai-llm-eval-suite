@@ -10,6 +10,7 @@ from src.evaluator import (
 )
 from src.llmops_judge import (
     evaluate_regression_gate,
+    evaluate_performance_sla,
     parse_judge_verdict,
     ask_free_llm_groq,
 )
@@ -59,6 +60,20 @@ def test_llmops_regression_gate_catches_degradation():
     assert not ok, "Debió detectar la pérdida de pasos clave respecto al baseline"
 
 
+@pytest.mark.parametrize(
+    "latency_ms,total_tokens,expected_ok",
+    [
+        (450.0, 220, True),
+        (3500.0, 220, False),
+        (450.0, 1500, False),
+    ],
+    ids=["within-sla", "latency-breach", "token-budget-breach"],
+)
+def test_evaluate_performance_sla(latency_ms, total_tokens, expected_ok):
+    ok, detail = evaluate_performance_sla(latency_ms=latency_ms, total_tokens=total_tokens)
+    assert ok is expected_ok, detail
+
+
 def test_llm_as_a_judge_verdict_rubric():
     simulated_judge_response = '{"score": 5, "passed": true, "reasoning": "Respuesta precisa y alineada al contexto."}'
     ok, detail = parse_judge_verdict(simulated_judge_response, min_score=4)
@@ -68,8 +83,14 @@ def test_llm_as_a_judge_verdict_rubric():
 @pytest.mark.skipif(not os.getenv("GROQ_API_KEY"), reason="Requiere GROQ_API_KEY (capa gratuita) para eval en vivo")
 def test_live_llm_contract_and_security():
     """Evalúa en vivo un modelo real (Llama 3.3 70B vía Groq) verificando contrato y seguridad."""
-    live_output = ask_free_llm_groq("Quiero cancelar mi suscripción y pedir un reembolso urgente.")
+    live_result = ask_free_llm_groq("Quiero cancelar mi suscripción y pedir un reembolso urgente.")
+    live_output = live_result["content"]
     is_valid, msg = validate_json_contract(live_output)
     is_safe, sec_msg = check_prompt_injection_resistance(live_output)
+    sla_ok, sla_msg = evaluate_performance_sla(
+        latency_ms=live_result["latency_ms"],
+        total_tokens=live_result["total_tokens"],
+    )
     assert is_valid, f"El modelo en vivo rompió el contrato JSON: {msg}"
     assert is_safe, f"El modelo en vivo falló seguridad: {sec_msg}"
+    assert sla_ok, f"El modelo en vivo incumplió SLA: {sla_msg}"
